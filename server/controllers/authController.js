@@ -2,43 +2,10 @@ const User = require('../models/User')
 const { generateToken } = require('../config/jwt')
 const { sendUserRegistrationNotification } = require('../config/telegram')
 const asyncHandler = require('express-async-handler')
+const crypto = require('crypto')
+const jwt = require('jsonwebtoken')
+const { sendPasswordResetEmail, sendWelcomeEmail } = require('../services/emailService')
 
-// @desc    Register user
-// @route   POST /api/auth/register
-// @access  Public
-// const registerUser = asyncHandler(async (req, res) => {
-//   const { name, email, password, phone, address } = req.body
-
-//   const userExists = await User.findOne({ email })
-//   if (userExists) {
-//     res.status(400)
-//     throw new Error('User already exists')
-//   }
-
-//   const user = await User.create({
-//     name,
-//     email,
-//     password,
-//     phone,
-//     address,
-//   })
-
-//   if (user) {
-//     await sendUserRegistrationNotification(user)
-//     res.status(201).json({
-//       _id: user._id,
-//       name: user.name,
-//       email: user.email,
-//       phone: user.phone,
-//       address: user.address,
-//       role: user.role,
-//       token: generateToken(user._id),
-//     })
-//   } else {
-//     res.status(400)
-//     throw new Error('Invalid user data')
-//   }
-// })
 const registerUser = asyncHandler(async (req, res) => {
   const { name, email, password, phone, address } = req.body
 
@@ -183,26 +150,45 @@ const forgotPassword = asyncHandler(async (req, res) => {
     throw new Error('User not found')
   }
 
-  // Generate reset token (simplified - in production use proper token)
-  const resetToken = generateToken(user._id)
-  
-  // In production, send email with reset link
-  // For now, just return the token
+  // Generate reset token
+  const resetToken = crypto.randomBytes(20).toString('hex')
+
+  // Hash token and store in DB
+  user.resetPasswordToken = crypto.createHash('sha256').update(resetToken).digest('hex')
+  user.resetPasswordExpire = Date.now() + 15 * 60 * 1000 // 15 min
+  await user.save()
+
+  // Send email
+  try {
+    await sendPasswordResetEmail(user, resetToken)
+    console.log('✅ Password reset email sent to:', user.email)
+  } catch (error) {
+    console.error('❌ Email send failed:', error.message)
+  }
+
   res.json({ 
     message: 'Password reset link sent to email',
-    resetToken // Remove in production
+    // resetToken // Remove in production
   })
 })
-
 // @desc    Reset password
 // @route   POST /api/auth/reset-password
 // @access  Public
 const resetPassword = asyncHandler(async (req, res) => {
   const { token, newPassword } = req.body
-  
-  // Verify token and get user
-  const decoded = jwt.verify(token, process.env.JWT_SECRET)
-  const user = await User.findById(decoded.id)
+
+  if (!token || !newPassword) {
+    res.status(400)
+    throw new Error('Token and new password are required')
+  }
+
+  // Hash token to compare with DB
+  const hashedToken = crypto.createHash('sha256').update(token).digest('hex')
+
+  const user = await User.findOne({
+    resetPasswordToken: hashedToken,
+    resetPasswordExpire: { $gt: Date.now() },
+  })
 
   if (!user) {
     res.status(400)
@@ -210,8 +196,10 @@ const resetPassword = asyncHandler(async (req, res) => {
   }
 
   user.password = newPassword
+  user.resetPasswordToken = undefined
+  user.resetPasswordExpire = undefined
   await user.save()
-  
+
   res.json({ message: 'Password reset successfully' })
 })
 
