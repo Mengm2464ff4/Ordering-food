@@ -16,6 +16,7 @@ import NotFound from '../pages/NotFound'
 // Auth Pages
 import Login from '../pages/Login'
 import Register from '../pages/Register'
+import ResetPassword from '../pages/ResetPassword'
 import ForgotPassword from '../components/auth/ForgotPassword'
 
 // Protected Pages
@@ -56,6 +57,7 @@ const AppRoutes = () => {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
       </Route>
 
       {/* Protected Routes (Requires Authentication) */}
