@@ -44,15 +44,36 @@ app.set('trust proxy', 1)
 app.use(
   helmet({
     crossOriginResourcePolicy: false,
+
   })
 );
 
-// Enable CORS
+// ====================
+// CORS Configuration
+// ====================
+const allowedOrigins = [
+  'http://localhost:3000',
+  'http://localhost:5173',
+  'https://ordering-food-tawny.vercel.app',
+  process.env.CLIENT_URL,
+].filter(Boolean)
+
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:3000',
+  origin: (origin, callback) => {
+    // Allow requests with no origin (Postman, curl, server-to-server)
+    if (!origin) return callback(null, true)
+
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true)
+    }
+
+    console.log('❌ CORS blocked origin:', origin)
+    return callback(new Error(`Not allowed by CORS: ${origin}`))
+  },
   credentials: true,
   optionsSuccessStatus: 200,
 }))
+
 
 // Rate limiting
 const limiter = rateLimit({
